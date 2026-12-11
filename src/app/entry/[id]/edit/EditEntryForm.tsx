@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { MultiPhotoPicker } from "@/components/MultiPhotoPicker";
 import { groupChecklistItems, type ChecklistItem } from "@/lib/checklist";
-import { MAX_ENTRY_PHOTOS } from "@/lib/entryPhotos";
+import { MAX_ENTRY_PHOTOS, MIN_ENTRY_PHOTOS } from "@/lib/entryPhotos";
 import { focusNextFieldOnEnter } from "@/lib/formKeyNav";
 import { daysBetween } from "@/lib/dateMath";
 import { formatMoney } from "@/lib/formatMoney";
@@ -205,6 +205,9 @@ export function EditEntryForm({
 
         <section className="rounded-xl border border-neutral-200 bg-white p-4">
           <h2 className="mb-1 font-semibold text-neutral-900">Inside of Changer Photo</h2>
+          <p className="mb-3 text-xs text-neutral-400">
+            An entry needs at least {MIN_ENTRY_PHOTOS} photos.
+          </p>
           {existingPhotos.length > 0 && (
             <div className="mb-4 grid grid-cols-2 gap-3">
               {existingPhotos.map((photo, i) => (

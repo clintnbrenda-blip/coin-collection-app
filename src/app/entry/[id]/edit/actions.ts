@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { getCheckedChecklistKeys, buildChecklistSnapshot } from "@/lib/checklist";
 import {
   MAX_ENTRY_PHOTOS,
+  MIN_ENTRY_PHOTOS,
   collectPhotoFiles,
   discardUploadedPhotos,
   uploadEntryPhotos,
@@ -30,6 +31,32 @@ export async function updateEntry(
 
   if (!date || !Number.isFinite(daysSinceLast) || daysSinceLast <= 0) {
     return { error: "Date and days since last (a positive number) are required." };
+  }
+
+  // Photo changes, worked out up front so a rule violation is rejected before
+  // anything is saved. Ticked "Remove" boxes and new uploads decide how many
+  // photos the entry ends up with.
+  const { data: existingPhotoRows } = await supabase
+    .from("photos")
+    .select("id, storage_path")
+    .eq("entry_id", entryId)
+    .eq("kind", "other");
+  const existingPhotos = existingPhotoRows ?? [];
+  const removeIds = new Set(formData.getAll("remove_photo").map(String));
+  const toRemove = existingPhotos.filter((p) => removeIds.has(p.id));
+  const newFiles = collectPhotoFiles(
+    formData,
+    MAX_ENTRY_PHOTOS - (existingPhotos.length - toRemove.length)
+  );
+  // Entries need at least MIN_ENTRY_PHOTOS photos. Older entries saved before
+  // photos existed are still editable (they have none to begin with), but no
+  // edit may leave an entry with fewer photos than the minimum while taking
+  // photos away from it.
+  const finalPhotoCount = existingPhotos.length - toRemove.length + newFiles.length;
+  if (finalPhotoCount < MIN_ENTRY_PHOTOS && finalPhotoCount < existingPhotos.length) {
+    return {
+      error: `An entry needs at least ${MIN_ENTRY_PHOTOS} photos. Add another photo before removing this one.`,
+    };
   }
 
   // RLS enforces "own entry within 1hr, or owner" — an update outside that
@@ -131,19 +158,6 @@ export async function updateEntry(
   // Photos: add new ones and/or remove ones ticked "Remove". New uploads go
   // first so a failed upload never costs the photos already on file. Storage
   // RLS applies the same edit-window rule as the entry itself.
-  const { data: existingPhotoRows } = await supabase
-    .from("photos")
-    .select("id, storage_path")
-    .eq("entry_id", entryId)
-    .eq("kind", "other");
-  const existingPhotos = existingPhotoRows ?? [];
-  const removeIds = new Set(formData.getAll("remove_photo").map(String));
-  const toRemove = existingPhotos.filter((p) => removeIds.has(p.id));
-
-  const newFiles = collectPhotoFiles(
-    formData,
-    MAX_ENTRY_PHOTOS - (existingPhotos.length - toRemove.length)
-  );
   if (newFiles.length > 0) {
     const result = await uploadEntryPhotos(supabase, entryId, newFiles);
     if (result.error) {

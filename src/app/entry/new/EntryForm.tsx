@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import { MultiPhotoPicker } from "@/components/MultiPhotoPicker";
 import { clearPhotoDrafts } from "@/lib/photoDraft";
+import { MIN_ENTRY_PHOTOS } from "@/lib/entryPhotos";
 import { groupChecklistItems, type ChecklistItem } from "@/lib/checklist";
 import { focusNextFieldOnEnter } from "@/lib/formKeyNav";
 import { todayLocalISO, daysBetween } from "@/lib/dateMath";
@@ -80,6 +81,8 @@ export function EntryForm({
   );
   const [restored, setRestored] = useState(false);
   const [photoResetKey, setPhotoResetKey] = useState(0);
+  const [photoCount, setPhotoCount] = useState(0);
+  const enoughPhotos = photoCount >= MIN_ENTRY_PHOTOS;
 
   useEffect(() => {
     // Syncing in from an external system (this device's storage) on mount —
@@ -305,14 +308,24 @@ export function EntryForm({
         <section className="rounded-xl border border-neutral-200 bg-white p-4">
           <h2 className="mb-1 font-semibold text-neutral-900">Inside of Changer Photo</h2>
           <p className="mb-3 text-xs text-neutral-400">
-            Optional, up to 4. Saved on this phone until you submit, same as the numbers.
+            Required: at least 2, up to 4. Saved on this phone until you submit, same as the
+            numbers.
           </p>
           <MultiPhotoPicker
             key={photoResetKey}
             name="collection_photo"
             max={4}
+            minSlots={MIN_ENTRY_PHOTOS}
             persistScope={baseEntryId}
+            onFilledCountChange={setPhotoCount}
           />
+          <p
+            className={`mt-3 text-sm ${enoughPhotos ? "text-green-700" : "text-amber-700"}`}
+          >
+            {enoughPhotos
+              ? `✓ ${photoCount} photos added`
+              : `Required: at least ${MIN_ENTRY_PHOTOS} photos (${photoCount} of ${MIN_ENTRY_PHOTOS} added).`}
+          </p>
         </section>
 
         {/* Checklist */}
@@ -381,11 +394,17 @@ export function EntryForm({
 
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || !enoughPhotos}
           className="w-full rounded-lg bg-blue-600 px-4 py-3 text-base font-medium text-white transition hover:bg-blue-700 disabled:opacity-60"
         >
           {pending ? "Submitting…" : "Submit collection"}
         </button>
+        {!enoughPhotos && (
+          <p className="text-center text-sm text-amber-700">
+            Add at least {MIN_ENTRY_PHOTOS} photos in the &quot;Inside of Changer Photo&quot;
+            section above to submit.
+          </p>
+        )}
       </form>
     </div>
   );

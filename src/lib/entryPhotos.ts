@@ -7,6 +7,8 @@ import type { createClient } from "@/lib/supabase/server";
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
 export const MAX_ENTRY_PHOTOS = 4;
+/** A collection can't be submitted with fewer photos than this. */
+export const MIN_ENTRY_PHOTOS = 2;
 const FIELD_PREFIX = "collection_photo_";
 
 /** Image files submitted under collection_photo_* fields, capped at `limit`. */

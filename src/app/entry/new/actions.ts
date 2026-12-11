@@ -6,6 +6,7 @@ import { getCurrentProfile } from "@/lib/auth";
 import { getCheckedChecklistKeys, buildChecklistSnapshot } from "@/lib/checklist";
 import {
   MAX_ENTRY_PHOTOS,
+  MIN_ENTRY_PHOTOS,
   collectPhotoFiles,
   uploadEntryPhotos,
 } from "@/lib/entryPhotos";
@@ -34,6 +35,15 @@ export async function submitEntry(
   if (!daysSinceLastRaw || !Number.isFinite(daysSinceLast) || daysSinceLast <= 0) {
     return {
       error: "Days since last collection must be a positive number.",
+    };
+  }
+
+  // Photos are required. Checked before anything is saved, and independent of
+  // the form's own disabled Submit button (which can't be trusted alone).
+  const photoFiles = collectPhotoFiles(formData, MAX_ENTRY_PHOTOS);
+  if (photoFiles.length < MIN_ENTRY_PHOTOS) {
+    return {
+      error: `Please add at least ${MIN_ENTRY_PHOTOS} photos of the inside of the changer before submitting.`,
     };
   }
 
@@ -118,13 +128,9 @@ export async function submitEntry(
     // Bank deposit is submitted separately (by whoever ends up taking it to
     // the bank — often a different employee) via /deposits, not here.
 
-    // 3b. Optional photos (up to MAX_ENTRY_PHOTOS), same private bucket as
+    // 3b. Photos (at least MIN_ENTRY_PHOTOS, up to MAX_ENTRY_PHOTOS), same private bucket as
     // deposit slips. Any failure rolls back the whole entry, like the rest.
-    const photoResult = await uploadEntryPhotos(
-      supabase,
-      entryId,
-      collectPhotoFiles(formData, MAX_ENTRY_PHOTOS)
-    );
+    const photoResult = await uploadEntryPhotos(supabase, entryId, photoFiles);
     uploadedPaths.push(...photoResult.paths);
     if (photoResult.error) throw new Error(photoResult.error);
 

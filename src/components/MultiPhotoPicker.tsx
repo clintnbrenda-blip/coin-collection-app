@@ -21,19 +21,34 @@ export function MultiPhotoPicker({
   name,
   max = 4,
   persistScope,
+  onFilledCountChange,
+  minSlots = 1,
 }: {
   name: string;
   max?: number;
+  /** How many slots to show from the start (and never fewer than). */
+  minSlots?: number;
   persistScope?: string;
+  /** Called with how many slots currently hold a photo (restored ones included). */
+  onFilledCountChange?: (count: number) => void;
 }) {
   // Stable ids (not array indexes) so removing/adding never remounts a slot
   // that already holds a photo.
-  const [slots, setSlots] = useState<number[]>([0]);
-  const [nextId, setNextId] = useState(1);
+  const [slots, setSlots] = useState<number[]>(() =>
+    Array.from({ length: minSlots }, (_, i) => i)
+  );
+  const [nextId, setNextId] = useState(minSlots);
   const [restored, setRestored] = useState<Record<number, File>>({});
   // Once the user touches the picker, a late-arriving restore must not
   // overwrite what they just did.
   const touched = useRef(false);
+  // Which slots currently hold a photo, so the form can require a minimum.
+  const [filled, setFilled] = useState<Record<number, boolean>>({});
+
+  const filledCount = slots.filter((id) => filled[id]).length;
+  useEffect(() => {
+    onFilledCountChange?.(filledCount);
+  }, [filledCount, onFilledCountChange]);
 
   useEffect(() => {
     if (!persistScope) return;
@@ -41,16 +56,23 @@ export function MultiPhotoPicker({
     loadPhotoDrafts(persistScope).then((saved) => {
       if (cancelled || touched.current || saved.length === 0) return;
       setRestored(Object.fromEntries(saved.map((r) => [r.id, r.file])));
-      setSlots(saved.map((r) => r.id));
-      setNextId(Math.max(...saved.map((r) => r.id)) + 1);
+      setFilled(Object.fromEntries(saved.map((r) => [r.id, true])));
+      // Restored slots keep their ids; pad with fresh empty ones up to minSlots.
+      const ids = saved.map((r) => r.id);
+      let next = Math.max(...ids) + 1;
+      while (ids.length < minSlots) ids.push(next++);
+      setSlots(ids);
+      setNextId(next);
     });
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [persistScope]);
 
   function handleFileChange(id: number, file: File | null) {
     touched.current = true;
+    setFilled((f) => ({ ...f, [id]: file !== null }));
     if (!persistScope) return;
     if (file) void savePhotoDraft(id, persistScope, file);
     else void deletePhotoDraft(id);
@@ -74,7 +96,7 @@ export function MultiPhotoPicker({
             initialFile={restored[id] ?? null}
             onFileChange={(file) => handleFileChange(id, file)}
           />
-          {slots.length > 1 && (
+          {slots.length > minSlots && (
             <button
               type="button"
               onClick={() => removeSlot(id)}
