@@ -5,7 +5,6 @@ import { AppHeader } from "@/components/AppHeader";
 import { MultiPhotoPicker } from "@/components/MultiPhotoPicker";
 import { clearPhotoDrafts } from "@/lib/photoDraft";
 import { MIN_ENTRY_PHOTOS } from "@/lib/entryPhotos";
-import type { PhotoView } from "@/lib/changerVision";
 import { checkChangerPhoto } from "./photoCheck";
 import { groupChecklistItems, type ChecklistItem } from "@/lib/checklist";
 import { focusNextFieldOnEnter } from "@/lib/formKeyNav";
@@ -38,23 +37,18 @@ interface VendingMachine {
 
 const initialState: SubmitEntryState = { error: null };
 
-// Each required photo is a specific view of the change machine, and is quality
-// checked the moment it's taken (server action -> photo reader).
-async function checkPhoto(expected: PhotoView, file: File) {
+// Each required photo is either the two green screens or the red display, in
+// any order, and is quality checked the moment it's taken (server action ->
+// photo reader).
+async function checkPhoto(file: File) {
   const fd = new FormData();
   fd.set("photo", file);
-  const result = await checkChangerPhoto(expected, fd);
+  const result = await checkChangerPhoto("any", fd);
   return { ok: result.ok, message: result.message };
 }
 const PHOTO_SLOT_CHECKS = [
-  {
-    label: "Photo 1: the two green screens (both fully in the picture)",
-    validate: (file: File) => checkPhoto("lcd_pair", file),
-  },
-  {
-    label: "Photo 2: the red 5-digit display",
-    validate: (file: File) => checkPhoto("red_display", file),
-  },
+  { label: "Photo 1", validate: checkPhoto },
+  { label: "Photo 2", validate: checkPhoto },
 ];
 
 function defaultDraft(employeeName: string, baseEntryId: string): EntryDraft {
@@ -329,7 +323,7 @@ export function EntryForm({
         <section className="rounded-xl border border-neutral-200 bg-white p-4">
           <h2 className="mb-1 font-semibold text-neutral-900">Inside of Changer Photo</h2>
           <p className="mb-3 text-xs text-neutral-400">
-            Required: the two photos below, plus up to 2 extras. Each photo is checked as soon
+            Required: a picture of the two green screens and a picture of the red display (either order), plus up to 2 extras. Each photo is checked as soon
             as you take it. Saved on this phone until you submit, same as the numbers.
           </p>
           <MultiPhotoPicker

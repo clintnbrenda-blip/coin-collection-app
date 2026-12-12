@@ -70,7 +70,9 @@ function promptFor(mode: "guard" | "read", expected?: PhotoView): string {
     const want =
       expected === "lcd_pair"
         ? `The employee was asked for the "lcd_pair" photo: BOTH green LCD screens fully in frame.`
-        : `The employee was asked for the "red_display" photo: ALL FIVE red digits fully in frame.`;
+        : expected === "red_display"
+          ? `The employee was asked for the "red_display" photo: ALL FIVE red digits fully in frame.`
+          : `The employee may submit either kind of photo here: "lcd_pair" (BOTH green LCD screens fully in frame) or "red_display" (ALL FIVE red digits fully in frame). Either is fine; only "other" is wrong.`;
     return `${EQUIPMENT}
 
 ${want}

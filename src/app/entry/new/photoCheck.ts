@@ -25,7 +25,7 @@ const VIEW_NAMES: Record<PhotoView, string> = {
  * finishing a collection at the machine.
  */
 export async function checkChangerPhoto(
-  expected: PhotoView,
+  expected: PhotoView | "any",
   formData: FormData
 ): Promise<PhotoCheckResult> {
   const profile = await getCurrentProfile();
@@ -39,20 +39,20 @@ export async function checkChangerPhoto(
   const mediaType = file.type as "image/jpeg" | "image/png" | "image/webp" | "image/gif";
   const base64 = Buffer.from(await file.arrayBuffer()).toString("base64");
 
-  const result = await analyzeChangerPhoto({ base64, mediaType }, "guard", expected);
+  const result = await analyzeChangerPhoto({ base64, mediaType }, "guard", expected === "any" ? undefined : expected);
   if (result.status === "unavailable") {
     console.warn("[photo-check] reader unavailable, accepting unchecked:", result.reason);
     return { ok: true, checked: false };
   }
 
-  if (result.view !== expected) {
+  if (expected === "any" ? result.view === "other" : result.view !== expected) {
     const saw =
       result.view === "other" ? "neither of the counters" : VIEW_NAMES[result.view];
-    return {
-      ok: false,
-      checked: true,
-      message: `This photo shows ${saw}. This slot needs ${VIEW_NAMES[expected]}.`,
-    };
+    const needs =
+      expected === "any"
+        ? "Take a clear picture of the two green screens or the red display."
+        : `This slot needs ${VIEW_NAMES[expected]}.`;
+    return { ok: false, checked: true, message: `This photo shows ${saw}. ${needs}` };
   }
   if (!result.readable) {
     return {
