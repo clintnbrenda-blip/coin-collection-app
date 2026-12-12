@@ -4,11 +4,16 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/AppHeader";
 import { getEntryPhotos } from "@/lib/entryPhotos";
+import { ChangerReadings } from "./readings/ChangerReadings";
 import { isWithinEditWindow } from "@/lib/editWindow";
 import { formatMoney } from "@/lib/formatMoney";
 import { PrintButton } from "@/components/PrintButton";
 import { DeleteEntryButton } from "./DeleteEntryButton";
 import { ClearDraftOnMount } from "./ClearDraftOnMount";
+
+// Photo checks/reads call an AI service and can take a while; the default
+// function time limit is too tight for two photos in a row.
+export const maxDuration = 60;
 
 export default async function EntryDetailPage({
   params,
@@ -71,7 +76,7 @@ export default async function EntryDetailPage({
 
   // Photos attached to the collection itself (deposit slips are handled above).
   const collectionPhotos = await getEntryPhotos(supabase, id);
-  const photosSection =
+  const photosSection = (forOwner: boolean) =>
     collectionPhotos.length > 0 ? (
       <section className="rounded-xl border border-neutral-200 bg-white p-4">
         <h2 className="mb-2 font-semibold text-neutral-900">Inside of Changer Photo</h2>
@@ -96,6 +101,15 @@ export default async function EntryDetailPage({
             )
           )}
         </div>
+        {/* Counter readings + total collected: owner only. */}
+        {forOwner && (
+          <ChangerReadings
+            entryId={id}
+            entryDate={entry.date}
+            locationId={entry.location_id}
+            depositAmount={deposit ? Number(deposit.deposit_amount) : null}
+          />
+        )}
       </section>
     ) : null;
 
@@ -143,7 +157,7 @@ export default async function EntryDetailPage({
 
         {/* Owner sees photos inline in the breakdown below; an employee only
             gets the confirmation, so show theirs here. */}
-        {!isOwner && photosSection}
+        {!isOwner && photosSection(false)}
 
         {/* Employees just need the confirmation above — the full breakdown
             below is owner-only reporting detail. */}
@@ -215,7 +229,7 @@ export default async function EntryDetailPage({
               </p>
             </section>
 
-            {photosSection}
+            {photosSection(true)}
 
             <section className="rounded-xl border border-neutral-200 bg-white p-4">
               <h2 className="mb-2 font-semibold text-neutral-900">Bank deposit</h2>

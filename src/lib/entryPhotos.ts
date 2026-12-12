@@ -11,14 +11,32 @@ export const MAX_ENTRY_PHOTOS = 4;
 export const MIN_ENTRY_PHOTOS = 2;
 const FIELD_PREFIX = "collection_photo_";
 
-/** Image files submitted under collection_photo_* fields, capped at `limit`. */
-export function collectPhotoFiles(formData: FormData, limit: number): File[] {
+/** A submitted photo plus the note the form attached to it, if any. */
+export interface CollectedPhoto {
+  file: File;
+  /** Set when the employee used a photo the quality check had rejected. */
+  note: string | null;
+}
+
+/**
+ * Image files submitted under collection_photo_* fields, capped at `limit`.
+ * A photo's optional note travels in a sibling field named `<field>__note`.
+ */
+export function collectPhotos(formData: FormData, limit: number): CollectedPhoto[] {
   if (limit <= 0) return [];
-  return [...formData.entries()]
-    .filter(([key, value]) => key.startsWith(FIELD_PREFIX) && value instanceof File)
-    .map(([, value]) => value as File)
-    .filter((f) => f.size > 0 && f.type.startsWith("image/"))
-    .slice(0, limit);
+  const out: CollectedPhoto[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith(FIELD_PREFIX) || key.endsWith("__note")) continue;
+    if (!(value instanceof File) || value.size === 0 || !value.type.startsWith("image/")) continue;
+    const note = formData.get(`${key}__note`);
+    out.push({ file: value, note: typeof note === "string" && note ? note : null });
+  }
+  return out.slice(0, limit);
+}
+
+/** Just the files, for callers that don't care about notes. */
+export function collectPhotoFiles(formData: FormData, limit: number): File[] {
+  return collectPhotos(formData, limit).map((p) => p.file);
 }
 
 /**
@@ -29,10 +47,12 @@ export function collectPhotoFiles(formData: FormData, limit: number): File[] {
 export async function uploadEntryPhotos(
   supabase: Supabase,
   entryId: string,
-  files: File[]
+  items: (File | CollectedPhoto)[]
 ): Promise<{ paths: string[]; error: string | null }> {
   const paths: string[] = [];
-  for (const [i, photo] of files.entries()) {
+  for (const [i, item] of items.entries()) {
+    const photo = item instanceof File ? item : item.file;
+    const note = item instanceof File ? null : item.note;
     const ext =
       (photo.name.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "").slice(0, 5) || "jpg";
     const path = `${entryId}/collection-${Date.now()}-${i}.${ext}`;
@@ -45,7 +65,7 @@ export async function uploadEntryPhotos(
 
     const { error: rowError } = await supabase
       .from("photos")
-      .insert({ entry_id: entryId, storage_path: path, kind: "other" });
+      .insert({ entry_id: entryId, storage_path: path, kind: "other", check_note: note });
     if (rowError) return { paths, error: "Could not save a photo. Try again." };
   }
   return { paths, error: null };

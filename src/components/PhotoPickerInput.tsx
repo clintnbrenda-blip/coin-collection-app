@@ -19,6 +19,7 @@ export function PhotoPickerInput({
   label,
   initialFile,
   onFileChange,
+  validate,
 }: {
   name: string;
   label?: string;
@@ -26,9 +27,23 @@ export function PhotoPickerInput({
   initialFile?: File | null;
   /** Called whenever the photo is picked, replaced, or removed. */
   onFileChange?: (file: File | null) => void;
+  /**
+   * Quality gate run on every new photo, right after it's picked or taken.
+   * Return ok:false (with a message) to reject it; the photo is dropped and
+   * the person is asked to retake. After two rejections in a row a "Use this
+   * photo anyway" button appears so nobody is ever stuck; such a photo is
+   * submitted with a note (field `${name}__note`) for the owner to see.
+   * Errors thrown by the check count as a pass.
+   */
+  validate?: (file: File) => Promise<{ ok: boolean; message?: string }>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const currentFileRef = useRef<File | null>(null);
+  const rejectedFileRef = useRef<File | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [rejection, setRejection] = useState<string | null>(null);
+  const [failCount, setFailCount] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -122,21 +137,73 @@ export function PhotoPickerInput({
     return () => form.removeEventListener("reset", onReset);
   }, []);
 
+  // Common path for a picked or captured photo: (optionally) quality-check it
+  // first, and only attach it to the form if it passes.
+  async function submitFile(file: File) {
+    setRejection(null);
+    setNote(null);
+    if (!validate) {
+      setInputFile(file);
+      applyFile(file);
+      return;
+    }
+
+    // Not attached (and not counted by the parent) until the check passes.
+    setInputFile(null);
+    applyFile(null);
+    setPreviewUrl(URL.createObjectURL(file));
+    setChecking(true);
+
+    let result: { ok: boolean; message?: string };
+    try {
+      result = await validate(file);
+    } catch {
+      result = { ok: true };
+    }
+    setChecking(false);
+
+    if (result.ok) {
+      rejectedFileRef.current = null;
+      setFailCount(0);
+      setInputFile(file);
+      applyFile(file);
+    } else {
+      rejectedFileRef.current = file;
+      setFailCount((n) => n + 1);
+      setRejection(result.message || "That photo isn't clear enough. Please retake it.");
+      applyFile(null); // drops the preview
+    }
+  }
+
+  function useRejectedPhoto() {
+    const file = rejectedFileRef.current;
+    if (!file) return;
+    setNote(`Used after the photo check rejected it: ${rejection ?? "unclear photo"}`);
+    setRejection(null);
+    rejectedFileRef.current = null;
+    setFailCount(0);
+    setInputFile(file);
+    applyFile(file);
+  }
+
   async function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const picked = e.target.files?.[0];
     if (!picked) {
       applyFile(null);
       return;
     }
-    // Shrink before upload — full-size phone photos exceed the form's size cap.
-    const file = await compressImage(picked);
-    if (file !== picked) setInputFile(file);
-    applyFile(file);
+    // Shrink before checking/uploading — full-size phone photos exceed the
+    // form's size cap, and a smaller image checks faster.
+    await submitFile(await compressImage(picked));
   }
 
   function removePhoto() {
     setInputFile(null);
     applyFile(null);
+    setNote(null);
+    setRejection(null);
+    setFailCount(0);
+    rejectedFileRef.current = null;
   }
 
   async function openCamera() {
@@ -172,9 +239,8 @@ export function PhotoPickerInput({
         if (!blob) return;
         const raw = new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" });
         const file = await compressImage(raw);
-        setInputFile(file);
-        applyFile(file);
         closeCamera();
+        await submitFile(file);
       },
       "image/jpeg",
       0.9
@@ -221,7 +287,26 @@ export function PhotoPickerInput({
           className="mt-2 h-32 w-full rounded-lg border border-neutral-200 object-cover"
         />
       )}
-      {previewUrl && (
+      {note && <input type="hidden" name={`${name}__note`} value={note} />}
+      {checking && (
+        <p className="mt-1 text-sm text-blue-700">Checking that the numbers are readable…</p>
+      )}
+      {rejection && (
+        <div role="alert" className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p className="font-medium">Photo not accepted</p>
+          <p>{rejection}</p>
+          {failCount >= 2 && (
+            <button
+              type="button"
+              onClick={useRejectedPhoto}
+              className="mt-2 rounded border border-red-300 px-2 py-1 text-xs font-medium text-red-800"
+            >
+              Use this photo anyway
+            </button>
+          )}
+        </div>
+      )}
+      {previewUrl && !checking && (
         <button
           type="button"
           onClick={removePhoto}

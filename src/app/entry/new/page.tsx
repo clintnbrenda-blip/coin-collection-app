@@ -3,6 +3,10 @@ import { getCurrentProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { EntryForm } from "./EntryForm";
 
+// Photo checks/reads call an AI service and can take a while; the default
+// function time limit is too tight for two photos in a row.
+export const maxDuration = 60;
+
 export default async function NewEntryPage() {
   const profile = await getCurrentProfile();
   if (!profile) redirect("/login");

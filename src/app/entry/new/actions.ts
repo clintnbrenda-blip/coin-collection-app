@@ -1,15 +1,17 @@
 "use server";
 
 import { redirect, RedirectType } from "next/navigation";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentProfile } from "@/lib/auth";
 import { getCheckedChecklistKeys, buildChecklistSnapshot } from "@/lib/checklist";
 import {
   MAX_ENTRY_PHOTOS,
   MIN_ENTRY_PHOTOS,
-  collectPhotoFiles,
+  collectPhotos,
   uploadEntryPhotos,
 } from "@/lib/entryPhotos";
+import { readEntryPhotos } from "@/lib/changerReadings";
 
 export interface SubmitEntryState {
   error: string | null;
@@ -40,7 +42,7 @@ export async function submitEntry(
 
   // Photos are required. Checked before anything is saved, and independent of
   // the form's own disabled Submit button (which can't be trusted alone).
-  const photoFiles = collectPhotoFiles(formData, MAX_ENTRY_PHOTOS);
+  const photoFiles = collectPhotos(formData, MAX_ENTRY_PHOTOS);
   if (photoFiles.length < MIN_ENTRY_PHOTOS) {
     return {
       error: `Please add at least ${MIN_ENTRY_PHOTOS} photos of the inside of the changer before submitting.`,
@@ -174,6 +176,17 @@ export async function submitEntry(
       error: err instanceof Error ? err.message : "Something went wrong saving the entry.",
     };
   }
+
+  // Read the counters off the photos in the background, after the employee
+  // has already been sent to the confirmation page. Owner-only data; failures
+  // here never affect the submission (the owner can re-run it from the entry).
+  after(async () => {
+    try {
+      await readEntryPhotos(supabase, entryId);
+    } catch (err) {
+      console.warn("[changer-readings] background read failed:", err);
+    }
+  });
 
   // replace, not push: otherwise Back from the confirmation page lands on
   // this form again with everything still filled in.

@@ -23,11 +23,21 @@ export function MultiPhotoPicker({
   persistScope,
   onFilledCountChange,
   minSlots = 1,
+  slotChecks,
 }: {
   name: string;
   max?: number;
   /** How many slots to show from the start (and never fewer than). */
   minSlots?: number;
+  /**
+   * Per-slot label and quality check for the first slots (by position): e.g.
+   * slot 1 must be the LCD screens, slot 2 the red display. Slots beyond the
+   * list are plain, unchecked extras.
+   */
+  slotChecks?: {
+    label: string;
+    validate: (file: File) => Promise<{ ok: boolean; message?: string }>;
+  }[];
   persistScope?: string;
   /** Called with how many slots currently hold a photo (restored ones included). */
   onFilledCountChange?: (count: number) => void;
@@ -92,7 +102,8 @@ export function MultiPhotoPicker({
         <div key={restored[id] ? `restored-${id}` : id}>
           <PhotoPickerInput
             name={`${name}_${id}`}
-            label={slots.length > 1 ? `Photo ${i + 1}` : undefined}
+            label={slotChecks?.[i]?.label ?? (slots.length > 1 ? `Photo ${i + 1}` : undefined)}
+            validate={slotChecks?.[i]?.validate}
             initialFile={restored[id] ?? null}
             onFileChange={(file) => handleFileChange(id, file)}
           />

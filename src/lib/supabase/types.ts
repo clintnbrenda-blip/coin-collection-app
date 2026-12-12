@@ -14,6 +14,7 @@ export interface ChecklistItemSnapshot {
   text: string;
   checked: boolean;
 }
+export type ChangerCounter = "lcd_left" | "lcd_right" | "red";
 export type PhotoKind =
   | "deposit_slip"
   | "coin_collection_sheet"
@@ -320,13 +321,41 @@ export interface Database {
           storage_path: string;
           kind: PhotoKind;
           uploaded_at: string;
+          check_note: string | null;
         };
         Insert: {
           entry_id: string;
           storage_path: string;
           kind: PhotoKind;
+          check_note?: string | null;
         };
-        Update: Partial<{ kind: PhotoKind }>;
+        Update: Partial<{ kind: PhotoKind; check_note: string | null }>;
+        Relationships: [];
+      };
+      changer_readings: {
+        Row: {
+          id: string;
+          entry_id: string;
+          counter: ChangerCounter;
+          value: number;
+          source: "auto" | "owner";
+          confident: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          entry_id: string;
+          counter: ChangerCounter;
+          value: number;
+          source?: "auto" | "owner";
+          confident?: boolean;
+          updated_at?: string;
+        };
+        Update: Partial<{
+          value: number;
+          source: "auto" | "owner";
+          confident: boolean;
+          updated_at: string;
+        }>;
         Relationships: [];
       };
     };
@@ -343,6 +372,13 @@ export interface Database {
       last_entry_date: {
         Args: { p_location_id: string; p_before?: string | null };
         Returns: string | null;
+      };
+      record_changer_readings: {
+        Args: {
+          p_entry_id: string;
+          p_readings: { counter: ChangerCounter; value: number; confident: boolean }[];
+        };
+        Returns: undefined;
       };
       entry_date_for_deposit: {
         Args: { p_entry_id: string };
