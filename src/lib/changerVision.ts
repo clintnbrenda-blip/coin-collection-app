@@ -36,7 +36,7 @@ const Analysis = z.object({
       counter: z.enum(["lcd_left", "lcd_right", "red"]),
       value: z.number().nullable(),
       confident: z.boolean(),
-    })
+    }),
   ),
 });
 
@@ -96,40 +96,57 @@ export function visionConfigured(): boolean {
 }
 
 export async function analyzeChangerPhoto(
-  image: { base64: string; mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif" },
+  image: {
+    base64: string;
+    mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+  },
   mode: "guard" | "read",
-  expected?: PhotoView
+  expected?: PhotoView,
 ): Promise<AnalysisResult> {
   const c = getClient();
-  if (!c) return { status: "unavailable", reason: "ANTHROPIC_API_KEY is not set" };
+  if (!c)
+    return { status: "unavailable", reason: "ANTHROPIC_API_KEY is not set" };
 
   try {
-    const response = await c.messages.parse({
-      model: MODEL,
-      max_tokens: 2000,
-      output_config: {
-        // Quick judgement on one small image; low effort keeps the check fast
-        // enough to feel immediate right after the photo is taken.
-        effort: mode === "guard" ? "low" : "medium",
-        format: zodOutputFormat(Analysis),
-      },
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", media_type: image.mediaType, data: image.base64 },
-            },
-            { type: "text", text: promptFor(mode, expected) },
-          ],
+    const response = await c.messages.parse(
+      {
+        model: MODEL,
+        max_tokens: 2000,
+        output_config: {
+          // Quick judgement on one small image; low effort keeps the check fast
+          // enough to feel immediate right after the photo is taken.
+          effort: mode === "guard" ? "low" : "medium",
+          format: zodOutputFormat(Analysis),
         },
-      ],
-    });
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: {
+                  type: "base64",
+                  media_type: image.mediaType,
+                  data: image.base64,
+                },
+              },
+              { type: "text", text: promptFor(mode, expected) },
+            ],
+          },
+        ],
+      },
+      // The capture-time check has someone standing at the machine waiting on
+      // it: give up quickly (the photo is then accepted unchecked) rather than
+      // retrying for a minute. The after-submit reading can take its time.
+      mode === "guard" ? { timeout: 20_000, maxRetries: 0 } : undefined,
+    );
 
     const parsed = response.parsed_output;
     if (response.stop_reason === "refusal" || !parsed) {
-      return { status: "unavailable", reason: "no usable answer from the reader" };
+      return {
+        status: "unavailable",
+        reason: "no usable answer from the reader",
+      };
     }
 
     const readings: CounterReading[] = [];

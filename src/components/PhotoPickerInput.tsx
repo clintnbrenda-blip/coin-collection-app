@@ -156,7 +156,13 @@ export function PhotoPickerInput({
 
     let result: { ok: boolean; message?: string };
     try {
-      result = await validate(file);
+      // Never leave someone staring at "Checking…": if the check hasn't come
+      // back in 25 seconds (bad signal, slow service) accept the photo
+      // unchecked, same as when the check service is down.
+      result = await Promise.race([
+        validate(file),
+        new Promise<{ ok: boolean }>((resolve) => setTimeout(() => resolve({ ok: true }), 25_000)),
+      ]);
     } catch {
       result = { ok: true };
     }

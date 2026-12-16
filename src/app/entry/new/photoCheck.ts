@@ -45,6 +45,10 @@ export async function checkChangerPhoto(
     return { ok: true, checked: false };
   }
 
+  console.info(
+    `[photo-check] view=${result.view} readable=${result.readable} message=${JSON.stringify(result.message)}`
+  );
+
   if (expected === "any" ? result.view === "other" : result.view !== expected) {
     const saw =
       result.view === "other" ? "neither of the counters" : VIEW_NAMES[result.view];
