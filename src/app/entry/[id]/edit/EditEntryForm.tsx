@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useState } from "react";
+import { format, parseISO, subDays } from "date-fns";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { MultiPhotoPicker } from "@/components/MultiPhotoPicker";
@@ -63,13 +64,36 @@ export function EditEntryForm({
   const boundAction = updateEntry.bind(null, entryId);
   const [state, formAction, pending] = useActionState(boundAction, initialState);
 
+  const isOwner = role === "owner";
   const [date, setDate] = useState(initialDate);
-  const computedDays = useMemo(
-    () => (previousEntryDate ? daysBetween(date, previousEntryDate) : null),
-    [date, previousEntryDate]
-  );
   const [manualDays, setManualDays] = useState(daysSinceLast);
-  const effectiveDays = previousEntryDate ? String(computedDays ?? "") : manualDays;
+
+  // Owner only: the date the days are counted from. It starts out matching the
+  // saved day count, and can be moved (e.g. forward one day to leave out a free
+  // day) without touching the earlier collection itself.
+  const [lastDate, setLastDate] = useState(() =>
+    format(subDays(parseISO(initialDate), Math.round(Number(daysSinceLast))), "yyyy-MM-dd")
+  );
+  const [ownerDays, setOwnerDays] = useState(daysSinceLast);
+
+  function changeDate(value: string) {
+    setDate(value);
+    if (value && lastDate) setOwnerDays(String(daysBetween(value, lastDate)));
+  }
+  function changeLastDate(value: string) {
+    setLastDate(value);
+    if (value && date) setOwnerDays(String(daysBetween(date, value)));
+  }
+
+  // Keep the saved count unless the date is actually changed, so saving some
+  // other edit never undoes an adjustment the owner made.
+  const employeeDays = !previousEntryDate
+    ? manualDays
+    : date === initialDate
+      ? daysSinceLast
+      : String(daysBetween(date, previousEntryDate));
+  const effectiveDays = isOwner ? ownerDays : employeeDays;
+  const daysLocked = isOwner || !!previousEntryDate;
 
   return (
     <div className="min-h-screen bg-neutral-50 pb-24">
@@ -96,11 +120,30 @@ export function EditEntryForm({
                 type="date"
                 name="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(e) => changeDate(e.target.value)}
                 required
                 className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-base"
               />
             </div>
+            {isOwner && (
+              <div>
+                <label
+                  htmlFor="last_collection_date"
+                  className="mb-1 block text-sm font-medium text-neutral-700"
+                >
+                  Last collection date
+                </label>
+                <input
+                  id="last_collection_date"
+                  type="date"
+                  value={lastDate}
+                  max={date ? format(subDays(parseISO(date), 1), "yyyy-MM-dd") : undefined}
+                  onChange={(e) => changeLastDate(e.target.value)}
+                  required
+                  className="w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-base"
+                />
+              </div>
+            )}
             <div>
               <label className="mb-1 block text-sm font-medium text-neutral-700">
                 Days since last
@@ -112,10 +155,10 @@ export function EditEntryForm({
                 name="days_since_last"
                 value={effectiveDays}
                 onChange={(e) => setManualDays(e.target.value)}
-                readOnly={!!previousEntryDate}
+                readOnly={daysLocked}
                 required
                 className={`w-full rounded-lg border px-3 py-2.5 text-base ${
-                  previousEntryDate
+                  daysLocked
                     ? "border-neutral-200 bg-neutral-100 text-neutral-600"
                     : "border-neutral-300"
                 }`}
@@ -123,7 +166,11 @@ export function EditEntryForm({
             </div>
           </div>
           <p className="mt-2 text-xs text-neutral-500">
-            {previousEntryDate
+            {isOwner
+              ? `Days are counted from the last collection date. To leave out a free day, move that date forward one day.${
+                  previousEntryDate ? ` (The previous visit was ${previousEntryDate}.)` : ""
+                }`
+              : previousEntryDate
               ? `Calculated automatically from the date above (previous visit was ${previousEntryDate}).`
               : "No previous entry found before this one — enter the days manually."}
           </p>
